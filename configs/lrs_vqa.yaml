@@ -1,0 +1,49 @@
+dataset:
+  name: LRS-VQA
+  root: data/LRS-VQA/image
+  annotations: data/LRS-VQA/LRS_VQA_merged.jsonl
+  question_count: 7333
+scoring_encoders:
+  checkpoints:
+    CLIP: models/CLIP/ViT-B-32.pt
+    GeoRSCLIP: models/GeoRSCLIP/RS5M_ViT-B-32.pt
+    RemoteCLIP: models/RemoteCLIP/RemoteCLIP-ViT-B-32.pt
+    SkyCLIP-50: models/SkyCLIP-50/epoch_20.pt
+  device: cuda
+  image_batch_size: 128
+region_prioritization:
+  candidate_grid:
+  - 6
+  - 6
+  expansion_per_side: 0.05
+  views:
+  - FULL
+  - TL_2OVER3
+  - TR_2OVER3
+  - BL_2OVER3
+  - BR_2OVER3
+  fusion: entropy_matched_equal_weight
+  temperature_range:
+  - 0.25
+  - 4.0
+  entropy_search_steps: 40
+  standard_deviation_floor: 1.0e-06
+region_selection:
+  region_count: 6
+visual_representation:
+  canvas_scale: 0.875
+  rho: 0.605
+answer_model:
+  checkpoint: models/Qwen3-VL-8B-Instruct
+  repository: Qwen/Qwen3-VL-8B-Instruct
+  revision: 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b
+  prompt_protocol: lrs_vqa_direct_short_answer
+  dtype: bfloat16
+  attention: sdpa
+generation:
+  do_sample: false
+  temperature: 0.0
+  use_cache: true
+  max_new_tokens: 64
+output:
+  directory: outputs/lrs_vqa
