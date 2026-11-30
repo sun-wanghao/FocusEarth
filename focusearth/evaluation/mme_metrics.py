@@ -15,7 +15,8 @@ _FINAL_LINE = re.compile(
 )
 _FINAL_VALUE = re.compile(r"[ \t]*:[ \t]*(.*)")
 _FINAL_OPTION = re.compile(r"^[ \t]*(?:([A-E])|\(([A-E])\))[.)]?[ \t]*$", re.IGNORECASE)
-PARSER_PROTOCOL = "mme_explicit_final_answer_then_structured_formats"
+PARSER_PROTOCOL = "mme_tag_json_prompt_format_first_line_v2"
+_EVIDENCE_LINE = re.compile(r"^[ \t]*Evidence[ \t]*:", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,7 @@ class ParsedAnswer:
 
 
 def normalize_option(candidate: str | None) -> str | None:
-    """Validate one A–E letter with the supported legacy option punctuation."""
+    """Validate one A–E letter with the supported option punctuation."""
     if candidate is None:
         return None
     token = candidate.strip().removeprefix("(")
@@ -36,8 +37,8 @@ def normalize_option(candidate: str | None) -> str | None:
     return token[0].upper() if token[1:] in ("", ")", ".", ").", "))") else None
 
 
-def _legacy_candidate(text: str) -> tuple[str, str]:
-    """Select an answer-tag value, JSON field, or first nonempty line."""
+def _structured_candidate(text: str) -> tuple[str, str] | None:
+    """Extract an answer-tag span or a recognized JSON answer."""
     content_start = None
     for boundary in re.finditer(r"</?answer>", text, re.IGNORECASE):
         closing = boundary.group()[1] == "/"
@@ -58,42 +59,39 @@ def _legacy_candidate(text: str) -> tuple[str, str]:
                 if name in fields:
                     return str(fields[name]).strip(), "json"
 
-    first_line = next(
-        (line.strip() for line in text.splitlines() if line.strip()), None
-    )
-    return (first_line, "first_line") if first_line is not None else ("", "empty")
+    return None
 
 
 def parse_mme_answer(raw_response: str) -> ParsedAnswer:
-    """Extract an explicit Final answer line before answer-tag, JSON, or first-line formats.
+    """Prefer answer tags, then recognized JSON keys, then plain-text output.
 
-    A missing value, malformed label, or multiple final-answer lines fails
-    closed, without falling back to a letter in Evidence or another format.
-    Without this label, retain answer-tag, JSON, and first-line precedence.
+    Read the final-answer label in Evidence-formatted or standalone labeled
+    responses before the first-line fallback. A malformed structured answer
+    is invalid.
     """
     if not isinstance(raw_response, str):
         raise TypeError("raw_response must be the original decoded string")
     text = raw_response.strip()
+    structured = _structured_candidate(text)
+    if structured is not None:
+        candidate, method = structured
+        answer = normalize_option(candidate)
+        return ParsedAnswer(candidate, method, answer, answer is not None)
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
     final_matches = list(_FINAL_LINE.finditer(text))
-    if final_matches:
-        # A tagged answer must be the sole final nonempty line. This prevents a
-        # truncated continuation or a second label from being silently ignored.
-        nonempty_lines = [line.strip() for line in text.splitlines() if line.strip()]
-        is_last = (
-            final_matches[-1].group(0).strip() == nonempty_lines[-1]
-            if nonempty_lines
-            else False
-        )
-        value = (
-            _FINAL_VALUE.fullmatch(final_matches[0].group(1))
-            if len(final_matches) == 1 and is_last
-            else None
-        )
+    # Parse final-answer labels in Evidence-formatted or standalone responses.
+    prompt_format = bool(lines and (_EVIDENCE_LINE.match(lines[0]) or
+                                    _FINAL_LINE.match(lines[0])))
+    if final_matches and prompt_format:
+        is_last = final_matches[-1].group(0).strip() == lines[-1]
+        value = (_FINAL_VALUE.fullmatch(final_matches[0].group(1))
+                 if len(final_matches) == 1 and is_last else None)
         candidate = value.group(1).strip() if value else ""
         option = _FINAL_OPTION.fullmatch(candidate) if value else None
         answer = (option.group(1) or option.group(2)).upper() if option else None
         return ParsedAnswer(candidate, "final_answer_line", answer, answer is not None)
-    candidate, method = _legacy_candidate(text)
+    candidate, method = (lines[0], "first_line") if lines else ("", "empty")
     answer = normalize_option(candidate)
     return ParsedAnswer(candidate, method, answer, answer is not None)
 
@@ -119,10 +117,9 @@ def compute_metrics(
 ) -> dict[str, Any]:
     """Report pooled and category accuracy, counting invalid/failed rows incorrect.
 
-    Each input must contain ``question_id``, ``category``, ``ground_truth``, and
-    the original ``raw_response``. Evaluation is recomputed from raw outputs;
-    caller-provided correctness fields cannot change the denominator or score.
-    ``status=ERROR`` marks an execution failure even if its diagnostic text parses.
+    Each record requires ``question_id``, ``category``, ``ground_truth``, and
+    ``raw_response``. Scores are computed from the raw responses. Execution
+    failures count as incorrect.
     """
     totals = {
         key: {"correct": 0, "total": 0, "invalid": 0, "failed": 0}
@@ -153,6 +150,7 @@ def compute_metrics(
         name: sum(row[name] for row in totals.values())
         for name in ("correct", "total", "invalid", "failed")
     }
+    result["parser_protocol"] = PARSER_PROTOCOL
     result["accuracy"] = result["correct"] / total
     result["accuracy_percent"] = 100 * result["accuracy"]
     result["categories"] = {
