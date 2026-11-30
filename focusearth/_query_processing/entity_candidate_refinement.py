@@ -68,8 +68,44 @@ def _expand_coordinated_selector(question: str, mention: dict) -> None:
     mention["selector_like"] = True
 
 
-def extract(question: str) -> dict:
-    output = entity_candidates.extract(question)
+def admissible_head(token, doc) -> bool:
+    lemma, surface = (
+        entity_candidates.norm(token.lemma_) or entity_candidates.norm(token.text),
+        entity_candidates.norm(token.text),
+    )
+    if (
+        lemma in entity_candidates.CONTRACT_EXCLUSIONS
+        or surface in entity_candidates.CONTRACT_EXCLUSIONS
+        or lemma in ALWAYS_EXCLUDE
+        or surface in ALWAYS_EXCLUDE
+    ):
+        return False
+    if (
+        token.dep_ not in entity_candidates.NOMINAL_DEPS
+        or not entity_candidates._candidate_pos(token, doc)
+    ):
+        return False
+    if entity_candidates.entity_core.SELECTOR_RE.fullmatch(surface):
+        return False
+    if token.pos_ == "PROPN":
+        # Require a determiner for nominal candidates tagged as proper nouns.
+        if not any(child.head == token and child.dep_ == "det" for child in doc):
+            return False
+    if len(surface) == 1 and token.is_alpha:
+        return False
+    if (
+        entity_candidates.norm(token.head.lemma_) in {"shape", "shaped"}
+        and token.head.dep_ == "amod"
+        and token.dep_ in {"npadvmod", "compound", "amod", "nsubj"}
+    ):
+        return False
+    return True
+
+
+def extract(question: str, *, accepted_head_policy=False) -> dict:
+    output = entity_candidates.extract(
+        question, head_predicate=admissible_head if accepted_head_policy else None
+    )
     prefix = entity_candidates._question_prefix(question)
     doc = nlp(prefix)
     mentions = []
