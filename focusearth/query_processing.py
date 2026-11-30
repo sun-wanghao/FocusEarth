@@ -216,7 +216,6 @@ def construct_roles(sample, benchmark):
             trace = {
                 "route": route,
                 "semantic_status": "ENTITY_CONTEXT" if entities else "NO_ENTITY_FALLBACK",
-                "semantic_adequacy": "not_assessed",
             }
         else:
             raise ValueError("unsupported benchmark " + benchmark)
