@@ -1,4 +1,4 @@
-"""Structural nominal-phrase proposals for explicit target recovery."""
+"""Extract nominal-phrase candidates for target-aware retrieval."""
 
 from __future__ import annotations
 
@@ -274,7 +274,7 @@ def _renumber(instances: list[dict]) -> None:
             provenance["mention_id"] = antecedent["mention_id"]
 
 
-def extract(question: str) -> dict:
+def extract(question: str, *, head_predicate=None) -> dict:
     prefix = _question_prefix(question)
     base = entity_core.extract(prefix)
     doc = nlp(prefix)
@@ -291,7 +291,7 @@ def extract(question: str) -> dict:
     additions = []
     for token in doc:
         if (
-            not admissible_head(token, doc)
+            not (head_predicate or admissible_head)(token, doc)
             or (token.idx, token.idx + len(token.text)) in existing_heads
         ):
             continue
