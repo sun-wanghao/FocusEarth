@@ -127,8 +127,7 @@ If you find our work useful, please consider citing:
   year={2026}
 }
 ```
-
 ## Acknowledgements
 
-- [ZoomSearch](https://github.com/kiki-zyq/ZoomSearch)
-- [WeaveEarth](https://github.com/XianZhi-Ma/WeaveEarth)
+- [ZoomSearch](https://github.com/kiki-zyq/ZoomSearch), [WeaveEarth](https://github.com/XianZhi-Ma/WeaveEarth)
+- [MME-RealWorld-RS](https://huggingface.co/datasets/yifanzhang114/MME-RealWorld), [LRS-VQA](https://huggingface.co/datasets/ll-13/LRS-VQA), [XLRS-Bench-Lite](https://huggingface.co/datasets/initiacms/XLRS-Bench-lite), [LRS-GRO](https://huggingface.co/datasets/HappyBug/LRS-GRO)
