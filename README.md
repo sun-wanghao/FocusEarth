@@ -22,11 +22,11 @@ for Ultra-High-Resolution Remote Sensing VQA
 
 ## Overview
 
-**FocusEarth** is a training-free framework that couples **where to look** in the source image with **what to preserve** in the encoded visual representation for ultra-high-resolution remote sensing visual question answering (UHR RS-VQA).
+**FocusEarth** is a training-free framework that connects **where to look** with **what to preserve** for ultra-high-resolution remote sensing visual question answering (UHR RS-VQA).
 
-FocusEarth combines multi-encoder regional relevance estimation with entity- and context-guided region selection. The selected regions guide feature-level protection and spatial aggregation within a resized full-scene image, retaining question-relevant visual features while maintaining the global spatial layout.
+Entity and context descriptions guide multi-encoder region scoring and selection. FocusEarth maps the selected regions onto a single resized full-scene image, preserves the corresponding visual tokens, and compresses the remaining features through spatially connected aggregation.
 
-Experiments on four UHR RS-VQA benchmarks demonstrate competitive performance across multiple frozen answer models. With Qwen3-VL-8B, FocusEarth reduces visual-token count by **54.0%** and answering-stage latency by **49.0%** on MME-RealWorld-RS relative to direct inference, with region scoring and selection precomputed offline.
+On MME-RealWorld-RS, FocusEarth with Qwen3-VL-8B-Instruct reduces the mean visual-token count by **54.0%** and answering-stage latency by **49.0%** relative to direct inference. The reported latency includes input preparation, time to first token, and answer generation, with region scoring and selection performed offline.
 
 <p align="center">
   <img src="assets/overview.png" width="100%" alt="Overview of FocusEarth">
@@ -79,35 +79,42 @@ python scripts/download_models.py
 
 The script uses the default model paths under `models/`. See the [reproduction guide](docs/reproduction.md#checkpoints) for manual setup and verification.
 
-## Evaluation
+## Data Preparation
 
-The released evaluation pipeline is illustrated below using MME-RealWorld-RS.
+Run the corresponding command to prepare your benchmark from its official dataset repository:
 
-### Data Preparation
-
-Download `MME_RealWorld.json` and the `remote_sensing.tar.gz.part_*` archives from [MME-RealWorld](https://huggingface.co/datasets/yifanzhang114/MME-RealWorld). Extract the images following the [official instructions](https://github.com/MME-Benchmarks/MME-RealWorld).
-
-```text
-data/
-└── MME-RealWorld-RS/
-    ├── MME_RealWorld.json
-    └── remote_sensing/
-        └── ...
+```bash
+python scripts/prepare_data.py --benchmark mme_realworld_rs
+python scripts/prepare_data.py --benchmark lrs_vqa
+python scripts/prepare_data.py --benchmark lrs_gro
+python scripts/prepare_data.py --benchmark xlrs_bench_lite
 ```
 
-Preserve the original image paths in the annotations. With the model download command and dataset layout above, the [default configuration](configs/mme_realworld_rs.yaml) requires no edits.
+LRS-VQA requires 7-Zip. For LRS-GRO evaluation, install WordNet 3.0:
 
-### Example Usage
+```bash
+python -m nltk.downloader wordnet
+```
+
+See the [data preparation guide](docs/reproduction.md#data-and-resources) for dataset versions, directory layouts, and manual setup. Models and datasets are obtained under their respective terms.
+
+## Evaluation
 
 Run from the repository root:
 
 ```bash
 python scripts/eval_mme_realworld_rs.py
+python scripts/eval_lrs_vqa.py
+python scripts/eval_lrs_gro.py
+python scripts/eval_xlrs_bench_lite.py
 ```
 
-Results are saved to `outputs/mme_realworld_rs/` (`predictions.jsonl`, `traces.jsonl`, `results.json`, and `run_manifest.json`). For another run, use a new output directory, e.g. `--output-dir outputs/mme_realworld_rs_run2`.
+Each script uses its corresponding default configuration in [`configs/`](configs/). The default mode performs both inference and evaluation. Results are saved under `outputs/`, including `predictions.jsonl`, `traces.jsonl`, `results.json`, and `run_manifest.json`.
 
-For further details, see the [implementation guide](docs/implementation.md) and [reproduction guide](docs/reproduction.md).
+Use `--mode infer` for inference only, or `--mode score --predictions PATH --output-dir PATH` to evaluate saved predictions against the local dataset. Use a new output directory for each run.
+
+- [Implementation guide](docs/implementation.md)
+- [Reproduction guide](docs/reproduction.md)
 
 ## Citation
 
@@ -123,5 +130,5 @@ If you find our work useful, please consider citing:
 
 ## Acknowledgements
 
-- [ZoomSearch](https://github.com/kiki-zyq/ZoomSearch)
-- [WeaveEarth](https://github.com/XianZhi-Ma/WeaveEarth)
+- Thanks to the authors of [ZoomSearch](https://github.com/kiki-zyq/ZoomSearch) for their excellent work.
+- Thanks to the authors of [WeaveEarth](https://github.com/XianZhi-Ma/WeaveEarth) for their excellent work.
