@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run complete FocusEarth inference and evaluation on MME-RealWorld-RS."""
+"""Run FocusEarth inference and evaluation on MME-RealWorld-RS."""
 from __future__ import annotations
 
 import argparse
@@ -17,10 +17,15 @@ sys.path.insert(0, str(ROOT))
 
 from focusearth.configuration import configuration_for_manifest, load_configuration
 from focusearth.evaluation.mme_dataset import load_mme_dataset
-from focusearth.evaluation.mme_metrics import compute_metrics, score_response
+from focusearth.evaluation.mme_metrics import compute_metrics, score_response, PARSER_PROTOCOL
 from focusearth.models.qwen3_vl import MODEL_ID, MODEL_REVISION, load_qwen3_vl
 from focusearth.models.image_text_encoders import CHECKPOINT_HASHES, ImageTextEncoders
-from focusearth.io_utils import file_sha256
+from focusearth.io_utils import (
+    file_sha256,
+    check_output_path,
+    check_inference_resources,
+    prediction_status,
+)
 from focusearth.pipeline import prioritize_sample, answer_prioritized_sample
 
 
@@ -45,6 +50,12 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir", help="override output.directory; must not exist"
     )
+    parser.add_argument(
+        "--mode",
+        choices=("infer", "score", "all"),
+        help="optional separate inference or saved-prediction scoring",
+    )
+    parser.add_argument("--predictions", help="saved raw predictions for score mode")
     return parser
 
 
@@ -52,6 +63,13 @@ def main(argv: list[str] | None = None) -> int:
     """Score regions, answer all MME questions, and write evaluation artifacts."""
     parser = build_argument_parser()
     args = parser.parse_args(argv)
+    if args.mode is not None or args.predictions is not None:
+        from focusearth.evaluation.runner import main as run
+        return run(
+            argv,
+            benchmark_name="MME-RealWorld-RS",
+            default_config=str(ROOT / "configs/mme_realworld_rs.yaml"),
+        )
     try:
         config = load_configuration(
             args.config,
@@ -71,11 +89,11 @@ def main(argv: list[str] | None = None) -> int:
 
     Image.MAX_IMAGE_PIXELS = None
     output = Path(config["output"]["directory"]).absolute()
-    if output.exists():
-        raise FileExistsError(f"refusing to overwrite existing output path: {output}")
-    output.mkdir(parents=True)
+    check_output_path(output)
+    check_inference_resources(config)
     samples = load_mme_dataset(data_root, annotations)
     scorer = ImageTextEncoders(checkpoints, device=device, batch_size=image_batch_size)
+    output.mkdir(parents=True, exist_ok=False)
     checkpoint_hashes = dict(scorer.checkpoint_hashes)
     predictions_path, traces_path = (
         output / "predictions.jsonl",
@@ -182,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         "effective_configuration": configuration_for_manifest(config),
         "config_sha256": file_sha256(args.config),
         "benchmark": "MME-RealWorld-RS",
+        "evaluator_identity": PARSER_PROTOCOL,
         "question_count": len(samples),
         "category_counts": dict(Counter(row.category for row in samples)),
         "annotation_sha256": file_sha256(annotations),
@@ -216,11 +235,12 @@ def main(argv: list[str] | None = None) -> int:
         "scoring_cost_boundary": "Four-encoder, five-view region scoring runs offline before Qwen answering for each question; it is included in this complete pipeline run.",
         "results": results,
     }
+    manifest.update(prediction_status(records, len(samples)))
     (output / "run_manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     )
     print(json.dumps(results, sort_keys=True))
-    return 0
+    return 1 if manifest["state"] != "COMPLETE" else 0
 
 
 if __name__ == "__main__":
