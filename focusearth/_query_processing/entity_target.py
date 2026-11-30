@@ -1,10 +1,9 @@
-"""Explicit target recovery with source-ordered nominal descriptions."""
+"""Extract explicit question targets from source-ordered nominal phrases."""
 
 from __future__ import annotations
 
 import copy
 import re
-
 
 from . import entity_core
 from . import entity_candidate_refinement
@@ -85,10 +84,12 @@ def _token_by_char(doc, start):
     return next((t for t in doc if t.idx == start), None)
 
 
-def _question_target_proposal(question: str) -> tuple[dict | None, str]:
-    proposals = entity_candidate_refinement.extract(question).get(
-        "entity_instances", []
-    )
+def _question_target_proposal(
+    question: str, *, accepted_head_policy=False
+) -> tuple[dict | None, str]:
+    proposals = entity_candidate_refinement.extract(
+        question, accepted_head_policy=accepted_head_policy
+    ).get("entity_instances", [])
     if not proposals:
         return (None, "no_structural_proposal")
     doc = entity_core.nlp(question)
@@ -165,8 +166,10 @@ def _question_target_proposal(question: str) -> tuple[dict | None, str]:
     return (proposal, "earliest_explicit_nominal_after_question_frame")
 
 
-def _repair_target(question, output):
-    proposal, reason = _question_target_proposal(question)
+def _repair_target(question, output, *, accepted_head_policy=False):
+    proposal, reason = _question_target_proposal(
+        question, accepted_head_policy=accepted_head_policy
+    )
     if proposal is None:
         return ([], reason)
     existing = output["entity_instances"]
@@ -206,8 +209,8 @@ def _repair_target(question, output):
     return ([add["clean_entity_phrase"]], reason)
 
 
-def extract(question: str) -> dict:
+def extract(question: str, *, accepted_head_policy=False) -> dict:
     """Extract nominal entities and recover an explicit question target."""
     output = copy.deepcopy(entity_core.extract(question))
-    _repair_target(question, output)
+    _repair_target(question, output, accepted_head_policy=accepted_head_policy)
     return output
