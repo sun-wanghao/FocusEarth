@@ -1,4 +1,4 @@
-"""MME-RealWorld-RS loading, answering prompt, and option-letter evaluation."""
+"""Benchmark data, prompts, and answer evaluation."""
 
 from .mme_dataset import MMESample, load_mme_dataset
 from .mme_metrics import compute_metrics, parse_mme_answer, score_response
