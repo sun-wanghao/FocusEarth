@@ -69,6 +69,11 @@ def load_configuration(
     CLI arguments override the corresponding configuration paths.
     """
     configuration = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return validate_configuration(configuration, data_root=data_root, annotations=annotations, output_dir=output_dir)
+
+
+def validate_configuration(configuration, *, data_root=None, annotations=None, output_dir=None):
+    """Validate an already parsed MME configuration using the original contract."""
     if not isinstance(configuration, dict):
         raise ValueError("configuration must be a YAML mapping")
     configuration = deepcopy(configuration)
@@ -138,3 +143,29 @@ def configuration_for_manifest(configuration: dict[str, Any]) -> dict[str, Any]:
         for name, value in result["scoring_encoders"]["checkpoints"].items()
     }
     return result
+
+
+BENCHMARKS = {"MME-RealWorld-RS": (3738,"mme_supplement_evidence_final_answer"),
+ "LRS-VQA": (7333,"lrs_vqa_direct_short_answer"),
+ "LRS-GRO": (9734,"lrs_gro_direct_short_answer_wordnet"),
+ "XLRS-Bench-Lite": (3080,"xlrs_task_routed")}
+
+def load_configuration_multi(path, **overrides):
+ config = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+ if not isinstance(config, dict) or not isinstance(config.get("dataset"), dict):
+  raise ValueError("configuration and dataset must be mappings")
+ name=config.get("dataset",{}).get("name")
+ if name not in BENCHMARKS: raise ValueError("unknown benchmark")
+ if name=="MME-RealWorld-RS": return load_configuration(path,**overrides)
+ expected_count,prompt=BENCHMARKS[name]
+ if config["dataset"].get("question_count")!=expected_count: raise ValueError("fixed question population")
+ if config["answer_model"].get("prompt_protocol")!=prompt: raise ValueError("fixed benchmark prompt")
+ # Validate all original fixed settings and runtime paths through the same code,
+ # without creating a temporary configuration file.
+ canonical=deepcopy(config)
+ canonical["dataset"].update(FIXED_SETTINGS["dataset"])
+ canonical["answer_model"]["prompt_protocol"]=FIXED_SETTINGS["answer_model"]["prompt_protocol"]
+ result=validate_configuration(canonical,**overrides)
+ result["dataset"].update(name=name,question_count=expected_count)
+ result["answer_model"]["prompt_protocol"]=prompt
+ return result
