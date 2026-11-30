@@ -1,10 +1,14 @@
-"""Focused deterministic checks for MME query construction."""
+"""Query construction and benchmark adaptation tests."""
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from focusearth import query_processing as query
 from focusearth._query_processing.context_refinement import source_token_guard
-from focusearth.query_processing import reformulate_context, validate_roles
+from focusearth.evaluation.benchmarks import Sample, load_samples
+from focusearth.query_processing import construct_roles, reformulate_context, validate_roles
 
 
 class ContextConstructionTests(unittest.TestCase):
@@ -148,6 +152,46 @@ class ContextConstructionTests(unittest.TestCase):
             )
         finally:
             query._load_component = original
+
+
+class QueryAdaptationTests(unittest.TestCase):
+    def test_lrs_vqa_support_is_not_removed_as_generic(self):
+        s = Sample(
+            "unseen", "What is the surface of the bridge?", (), "", "object background"
+        )
+        roles = construct_roles(s, "LRS-VQA")["roles"]
+        self.assertIn("surface", [r["text"] for r in roles[1:]])
+        self.assertEqual(roles[0]["text"], "What is the surface of the bridge?")
+
+    def test_export_negative_arrow_indices_fail_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "fake.arrow").write_bytes(b"")
+            row = {
+                "question_id": "Counting/Overall counting::0",
+                "task": "Counting/Overall counting",
+                "question": "How many?",
+                "options": ["(A) 1", "(B) 2", "(C) 3", "(D) 4"],
+                "ground_truth": "A",
+                "sources": [
+                    {
+                        "shard_path": "fake.arrow",
+                        "row": -1,
+                        "image_ordinal": 0,
+                        "width": 100,
+                        "height": 100,
+                    }
+                ],
+            }
+            ann = root / "ann.json"
+            ann.write_text(json.dumps([row]))
+            with self.assertRaises(ValueError):
+                load_samples("XLRS-Bench-Lite", str(root), str(ann), strict=False)
+
+    def test_missing_native_annotation_path_is_not_replaced_by_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(FileNotFoundError):
+                load_samples("XLRS-Bench-Lite", d, str(Path(d) / "missing"), strict=False)
 
 
 if __name__ == "__main__":
