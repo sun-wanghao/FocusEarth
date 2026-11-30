@@ -1,9 +1,4 @@
-"""Deterministic, answer-blind MME query construction.
-
-The MME role generator uses a spaCy entity extractor and a
-source-offset-preserving Context transformation. Context is emitted before
-Entity descriptions, which retain their occurrence order and duplicates.
-"""
+"""Construct Context and Entity retrieval queries from benchmark questions."""
 
 from __future__ import annotations
 
@@ -35,22 +30,23 @@ def validate_roles(roles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return roles
 
 
-def extract_entities(question: str) -> list[str]:
-    """Return target-aware entity phrases for one MME question.
-
-    Requires spaCy and the ``en_core_web_sm`` model. This function performs
-    no scoring, image access, or answer-dependent processing.
-    """
+def extract_entities(
+    question: str, *, accepted_head_policy=False
+) -> list[str]:
+    """Extract target-aware entity phrases using spaCy and en_core_web_sm."""
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be nonempty text")
     target = _load_component("entity_target")
-    result = target.extract(question)
+    result = (
+        target.extract(question, accepted_head_policy=True)
+        if accepted_head_policy
+        else target.extract(question)
+    )
     values = [
         str(item.get("clean_entity_phrase", "")).strip()
         for item in result.get("entity_instances", [])
     ]
-    # This is the MME scorer's role filter: empty fields and the placeholder
-    # '-' are excluded, while duplicates and occurrence order are retained.
+    # Preserve entity occurrence order and multiplicity; omit empty placeholders.
     return [value for value in values if value and value != "-"]
 
 
@@ -63,7 +59,7 @@ _COLOR_START = re.compile(r"^(?:What colors are|What color are|What color is)\b"
 def reformulate_context(
     question_id: str, category: str, question: str
 ) -> dict[str, Any]:
-    """Construct the MME Context description and its routing trace."""
+    """Reformulate the Context query and record its transformation details."""
     if not all(
         isinstance(value, str) and value.strip()
         for value in (question_id, category, question)
@@ -72,9 +68,7 @@ def reformulate_context(
     context_rules = _load_component("context_rules")
     context_refinement = _load_component("context_refinement")
 
-    # The category is canonical MME metadata. The two transformations use
-    # source-offset edits and guards; they do not inspect options, labels, or
-    # image content.
+    # Apply category-specific transformations with source-token constraints.
     operator_result = context_rules.remove_question_operators(
         category.lower(), question
     )
@@ -161,3 +155,73 @@ def construct_mme_roles(
         "roles": roles,
         "context_trace": context,
     }
+
+
+def construct_roles(sample, benchmark):
+    """Construct Context-first retrieval roles for the specified benchmark."""
+    if benchmark == "MME-RealWorld-RS":
+        return construct_mme_roles(
+            sample.question_id, sample.category, sample.question
+        )
+
+    if benchmark == "LRS-VQA":
+        from .evaluation.lrs_vqa import parse_question
+
+        parsed = parse_question(sample.question, sample.category)
+        entities = []
+        target = parsed.get("target_entity")
+        if target:
+            entities.append(target)
+        for entry in parsed.get("supporting_entities", []):
+            t = entry["canonical"]
+            if t and t not in entities:
+                entities.append(t)
+        if not entities:
+            for entry in parsed.get("all_entity_mentions", []):
+                t = entry["canonical"]
+                if t and not entry.get("is_generic_placeholder") and t not in entities:
+                    entities.append(t)
+        context = parsed.get("normalized_question", "") or sample.question.strip()
+        trace = {
+            "route": "NORMALIZED_QUESTION_CONTEXT",
+            "parser_status": parsed["status"],
+        }
+    else:
+        # Retain the occurrence order and multiplicity of target-aware entities.
+        entities = [
+            e
+            for e in extract_entities(sample.question, accepted_head_policy=True)
+            if e.strip().lower() not in {"object", "object category"}
+        ]
+        if benchmark == "LRS-GRO":
+            trace = reformulate_context(
+                sample.question_id, sample.category, sample.question
+            )
+            context = trace["context"]
+        elif benchmark == "XLRS-Bench-Lite":
+            context = sample.question
+            route = "ORIGINAL_QUESTION_CONTEXT"
+            if len(sample.sources) == 1 and sample.task in {
+                "Counting/Overall counting",
+                "Counting/Regional counting",
+            }:
+                match = re.fullmatch(
+                    r"How many\s+(.+?)\s+are there\s+(.+?)\?",
+                    sample.question,
+                    re.I,
+                )
+                if match:
+                    context = match.group(1).strip() + " " + match.group(2).strip()
+                    route = "SIMPLE_COUNT_OPERATOR_REMOVAL"
+            trace = {
+                "route": route,
+                "semantic_status": "ENTITY_CONTEXT" if entities else "NO_ENTITY_FALLBACK",
+                "semantic_adequacy": "not_assessed",
+            }
+        else:
+            raise ValueError("unsupported benchmark " + benchmark)
+    roles = [{"kind": "Context", "ordinal": None, "text": context}] + [
+        {"kind": "Entity", "ordinal": i, "text": t}
+        for i, t in enumerate(entities, 1)
+    ]
+    return {"roles": roles, "context_trace": trace}
