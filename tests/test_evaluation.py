@@ -1,4 +1,4 @@
-"""Synthetic MME fixtures for official annotation, prompt, and parser contracts."""
+"""Tests for MME annotations, prompts, answer extraction, and accuracy."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class AnswerExtractionTests(unittest.TestCase):
                 self.assertEqual(parsed.answer, answer)
                 self.assertEqual(parsed.valid, answer is not None)
 
-    def test_legacy_punctuation_grammar(self):
+    def test_option_letter_punctuation(self):
         for option in "ABCDE":
             for prefix in ("", "("):
                 for suffix in ("", ")", ".", ").", "))"):
@@ -70,16 +70,30 @@ class AnswerExtractionTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertFalse(parse_mme_answer(raw).valid)
 
-    def test_final_answer_takes_precedence_over_legacy_formats(self):
-        parsed = parse_mme_answer('<answer>A</answer>\n{"answer":"B"}\nFinal answer: C')
-        self.assertEqual(
-            (parsed.answer, parsed.extraction_method), ("C", "final_answer_line")
+    def test_structured_formats_take_precedence_over_final_answer(self):
+        cases = (
+            ('<answer>A</answer>\n{"answer":"B"}\nFinal answer: C', "A", "answer_tag"),
+            ('Evidence: roof.\n{"answer":"B"}\nFinal answer: C', "B", "json"),
+            ('<answer></answer>\nFinal answer: C', None, "answer_tag"),
+            ('{"response":"B or C"}\nFinal answer: C', None, "json"),
+            ('<answer>A</answer>\nFinal answer:', "A", "answer_tag"),
         )
-        for final in ("Final answer:", "Final answer D", "Final answer: D or E"):
-            with self.subTest(final=final):
-                parsed = parse_mme_answer(f"<answer>A</answer>\n{final}")
-                self.assertEqual(parsed.extraction_method, "final_answer_line")
-                self.assertFalse(parsed.valid)
+        for raw, answer, method in cases:
+            with self.subTest(raw=raw):
+                parsed = parse_mme_answer(raw)
+                self.assertEqual((parsed.answer, parsed.extraction_method), (answer, method))
+
+    def test_plain_text_fallback_and_prompt_format(self):
+        cases = (
+            ("A\nFinal answer: B", "A", "first_line"),
+            ("Explanation of roof.\nFinal answer: B", None, "first_line"),
+            ("Final answer: B", "B", "final_answer_line"),
+            ("Evidence: roof.\nMore evidence.\nFinal answer: B", "B", "final_answer_line"),
+        )
+        for raw, answer, method in cases:
+            with self.subTest(raw=raw):
+                parsed = parse_mme_answer(raw)
+                self.assertEqual((parsed.answer, parsed.extraction_method), (answer, method))
 
     def test_malformed_json_limits_use_line_fallback(self):
         cases = (
@@ -121,7 +135,7 @@ class AnswerExtractionTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(parse_mme_answer(text).answer, expected)
 
-    def test_final_answer_missing_malformed_or_truncated_fails_closed(self):
+    def test_invalid_final_answer_formats(self):
         invalid = (
             "Evidence: A and B are visible, C is near them.",
             "Evidence: A-E appear in a sign.\nFinal answer:",
@@ -228,6 +242,18 @@ class DatasetAndPromptTests(unittest.TestCase):
             "Image 1 is a single full-scene image obtained by bilinearly resizing the source image.",
             text,
         )
+        expected = (
+            "You are an intelligent remote sensing analyst.\n\n"
+            "Image 1 is a single full-scene image obtained by bilinearly resizing the source image. "
+            "Outlined regions mark selected evidence locations at their original relative positions; "
+            "they indicate locations only and do not encode the answer.\n\n"
+            "Question: " + row["Text"] + " The choices are listed below:\n"
+            + "\n".join(row["Answer choices"])
+            + "\n\nUse the following response format:\n\n"
+            "Evidence: [A concise, image-grounded observation-based explanation]\n\n"
+            "Final answer: [A single MME option letter]"
+        )
+        self.assertEqual(text, expected)
 
 
 if __name__ == "__main__":
