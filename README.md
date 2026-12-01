@@ -4,34 +4,26 @@ for Ultra-High-Resolution Remote Sensing VQA
 </h1>
 
 <p align="center">
-  Wanghao Sun<sup>1</sup>,
-  Nanqing Liu<sup>1,*</sup>,
-  Yu Sun<sup>1</sup>,
-  Zhanxuan Hu<sup>1</sup>,
-  Qi Ming<sup>2</sup>,
-  Heng-Chao Li<sup>3</sup>
+  <b>Wanghao Sun<sup>1</sup>, Nanqing Liu<sup>1,*</sup>, Yu Sun<sup>1</sup>, Zhanxuan Hu<sup>1</sup>, Qi Ming<sup>2</sup>, Heng-Chao Li<sup>3</sup></b>
 </p>
 
 <p align="center">
   <sup>1</sup> Yunnan Normal University &nbsp;
   <sup>2</sup> Beijing University of Technology &nbsp;
   <sup>3</sup> Southwest Jiaotong University
-  <br>
+</p>
+
+<p align="center">
   <sub>* Corresponding author</sub>
 </p>
 
 <p align="center">
-  <a href="https://arxiv.org/abs/2611.36278">
-    <img src="https://img.shields.io/badge/arXiv-2611.36278-b31b1b" alt="arXiv">
-  </a>
-  <a href="#citation">
-    <img src="https://img.shields.io/badge/BibTeX-Citation-blue" alt="BibTeX">
-  </a>
+  <a href="https://arxiv.org/abs/2611.36278"><img src="https://img.shields.io/badge/arXiv-2611.36278-b31b1b" alt="arXiv"></a>
+  <a href="#citation"><img src="https://img.shields.io/badge/BibTeX-Citation-blue" alt="BibTeX"></a>
 </p>
 
 <p align="center">
-  <b>Paper:</b>
-  <a href="https://arxiv.org/abs/2611.36278">https://arxiv.org/abs/2611.36278</a>
+  Paper: <a href="https://arxiv.org/abs/2611.36278">https://arxiv.org/abs/2611.36278</a>
 </p>
 
 ## Overview
