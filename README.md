@@ -20,6 +20,20 @@ for Ultra-High-Resolution Remote Sensing VQA
   <sub>* Corresponding author</sub>
 </p>
 
+<p align="center">
+  <a href="https://arxiv.org/abs/2611.36278">
+    <img src="https://img.shields.io/badge/arXiv-2611.36278-b31b1b" alt="arXiv">
+  </a>
+  <a href="#citation">
+    <img src="https://img.shields.io/badge/BibTeX-Citation-blue" alt="BibTeX">
+  </a>
+</p>
+
+<p align="center">
+  <b>Paper:</b>
+  <a href="https://arxiv.org/abs/2611.36278">https://arxiv.org/abs/2611.36278</a>
+</p>
+
 ## Overview
 
 **FocusEarth** is a training-free framework that connects **where to look** with **what to preserve** for ultra-high-resolution remote sensing visual question answering (UHR RS-VQA).
