@@ -124,7 +124,11 @@ If you find our work useful, please consider citing:
 @misc{sun2026focusearth,
   title={FocusEarth: Where to Look and What to Preserve for Ultra-High-Resolution Remote Sensing {VQA}},
   author={Sun, Wanghao and Liu, Nanqing and Sun, Yu and Hu, Zhanxuan and Ming, Qi and Li, Heng-Chao},
-  year={2026}
+  year={2026},
+  eprint={2611.36278},
+  archivePrefix={arXiv},
+  primaryClass={cs.CV},
+  url={https://arxiv.org/abs/2611.36278}
 }
 ```
 ## Acknowledgements
